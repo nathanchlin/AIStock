@@ -302,6 +302,12 @@ class AKShareDataSource:
             self._set_cache(cache_key, result)
             return result
 
+        # 备用：尝试从腾讯股票API获取
+        result = self._get_hk_realtime_from_tencent(code)
+        if result:
+            self._set_cache(cache_key, result)
+            return result
+
         # 备用：使用akshare
         try:
             import akshare as ak
@@ -372,6 +378,57 @@ class AKShareDataSource:
 
         except Exception as e:
             logger.error(f"东方财富港股API获取失败: {e}")
+            return None
+
+    def _get_hk_realtime_from_tencent(self, code: str) -> Optional[Dict]:
+        """从腾讯股票API获取港股实时行情（备用）"""
+        # 港股代码格式：hk00700（不带下划线）
+        url = "https://web.sqt.gtimg.cn/q=r_hk{}".format(code)
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "Referer": "https://gu.qq.com/",
+        }
+
+        try:
+            resp = requests.get(url, headers=headers, timeout=15)
+            data = resp.text
+
+            if not data or "pv_none_match" in data:
+                logger.warning(f"腾讯API未找到股票: {code}")
+                return None
+
+            if "~" not in data:
+                return None
+
+            # 解析腾讯股票数据格式
+            # 格式: v_r_hk00700="名称~代码~...~价格~..."
+            # 提取等号后的数据
+            if '=' in data:
+                data = data.split('=', 1)[1].strip('"')
+
+            parts = data.split("~")
+            if len(parts) < 40:
+                logger.warning(f"腾讯API数据格式不正确: {len(parts)}")
+                return None
+
+            # 腾讯数据字段位置:
+            # 1:名称, 3:价格, 4:昨收, 5:今开, 6:成交量, 30:日期, 31:涨跌额, 32:涨跌幅, 33:最高, 34:最低
+            return {
+                "code": code,
+                "name": parts[1] if len(parts) > 1 else "",
+                "price": float(parts[3]) if parts[3] else 0,
+                "prev_close": float(parts[4]) if parts[4] else 0,
+                "open": float(parts[5]) if parts[5] else 0,
+                "volume": float(parts[6]) if parts[6] else 0,
+                "high": float(parts[33]) if len(parts) > 33 and parts[33] else 0,
+                "low": float(parts[34]) if len(parts) > 34 and parts[34] else 0,
+                "change": float(parts[31]) if len(parts) > 31 and parts[31] else 0,
+                "change_pct": float(parts[32]) if len(parts) > 32 and parts[32] else 0,
+                "amount": float(parts[37]) if len(parts) > 37 and parts[37] else 0,
+            }
+
+        except Exception as e:
+            logger.error(f"腾讯股票API获取失败: {e}")
             return None
 
     @retry(max_retries=3, delay=2.0)
