@@ -451,6 +451,13 @@ class AKShareDataSource:
         if cached:
             return cached
 
+        # 尝试从腾讯API获取历史数据
+        result = self._get_hk_history_from_tencent(code, days)
+        if result:
+            self._set_cache(cache_key, result)
+            return result
+
+        # 备用：使用akshare
         try:
             import akshare as ak
 
@@ -485,6 +492,68 @@ class AKShareDataSource:
 
         except Exception as e:
             logger.error(f"获取港股历史数据失败: {e}")
+            return None
+
+    def _get_hk_history_from_tencent(self, code: str, days: int = 60) -> Optional[List[Dict]]:
+        """从腾讯股票API获取港股历史K线数据"""
+        # 腾讯历史K线API
+        url = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
+        params = {
+            "_var": "v_hk_kline",
+            "param": f"hk{code},day,,,320,qfq",
+            "r": "0.1234567890",
+        }
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "Referer": "https://gu.qq.com/",
+        }
+
+        try:
+            resp = requests.get(url, params=params, headers=headers, timeout=15)
+            data = resp.text
+
+            if not data or "qfq" not in data:
+                logger.warning(f"腾讯历史API未返回数据: {code}")
+                return None
+
+            # 解析JSON数据
+            import json
+            if '=' in data:
+                json_str = data.split('=', 1)[1]
+                data_dict = json.loads(json_str)
+
+            if "data" not in data_dict:
+                return None
+
+            # 提取K线数据
+            stock_data = data_dict["data"]
+            if "hk" not in stock_data:
+                return None
+
+            kline_data = stock_data["hk"].get(code, {}).get("qfq", {}).get("day", [])
+            if not kline_data:
+                return None
+
+            result = []
+            for item in kline_data[-days:]:
+                parts = item.split(" ")
+                if len(parts) >= 2:
+                    values = parts[1].split(",")
+                    if len(values) >= 6:
+                        result.append({
+                            "date": parts[0],
+                            "open": float(values[1]),
+                            "close": float(values[2]),
+                            "high": float(values[3]),
+                            "low": float(values[4]),
+                            "volume": float(values[5]),
+                            "amount": float(values[6]) if len(values) > 6 else 0,
+                        })
+
+            return result
+
+        except Exception as e:
+            logger.error(f"腾讯历史数据API获取失败: {e}")
             return None
 
     def get_financial_indicator(self, code: str) -> Optional[Dict]:
