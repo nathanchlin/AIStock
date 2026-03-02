@@ -40,18 +40,20 @@ def add(
         else:
             stock_info = data_source.get_a_realtime(code)
 
+        # 如果获取股票信息失败，仍然添加到自选股（使用代码作为名称）
         if stock_info is None:
-            console.print(f"[red]未找到股票代码: {code}[/red]")
-            raise typer.Exit(1)
+            console.print(f"[yellow]警告: 无法获取股票信息，将使用代码作为名称[/yellow]")
+            stock_info = {"name": code}
 
         # 添加到自选股
         repo.add({
             "code": code,
-            "name": stock_info.get("name", ""),
+            "name": stock_info.get("name", code),
             "is_hk": is_hk,
         })
 
-        console.print(f"[green]已添加 {stock_info.get('name', '')} ({code}) 到自选股[/green]")
+        name = stock_info.get("name", code)
+        console.print(f"[green]已添加 {name} ({code}) 到自选股[/green]")
 
     except Exception as e:
         console.print(f"[red]添加失败: {e}[/red]")
