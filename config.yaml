@@ -1,0 +1,37 @@
+# AIStock 配置文件
+
+# 数据源配置
+data:
+  # 缓存过期时间（秒）
+  cache_expire: 300
+  # 数据库路径
+  db_path: "~/.aistock/data.db"
+
+# 监控配置
+monitor:
+  # 扫描间隔（秒）
+  interval: 60
+  # 涨跌幅异动阈值（%）
+  price_change_threshold: 3.0
+  # 成交量异动阈值（倍）
+  volume_threshold: 2.0
+  # 是否启用桌面通知
+  enable_notification: true
+
+# 分析配置
+analysis:
+  # 技术面权重
+  tech_weight: 0.4
+  # 基本面权重
+  fund_weight: 0.3
+  # 资金面权重
+  flow_weight: 0.3
+
+# 评分阈值
+thresholds:
+  strong_buy: 80
+  buy: 70
+  hold_low: 50
+  hold_high: 70
+  reduce: 50
+  sell: 30
