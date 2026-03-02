@@ -296,6 +296,13 @@ class AKShareDataSource:
         if cached:
             return cached
 
+        # 尝试从东方财富API获取
+        result = self._get_hk_realtime_from_eastmoney(code)
+        if result:
+            self._set_cache(cache_key, result)
+            return result
+
+        # 备用：使用akshare
         try:
             import akshare as ak
 
@@ -328,6 +335,43 @@ class AKShareDataSource:
 
         except Exception as e:
             logger.error(f"获取港股实时行情失败: {e}")
+            return None
+
+    def _get_hk_realtime_from_eastmoney(self, code: str) -> Optional[Dict]:
+        """从东方财富API获取港股实时行情"""
+        # 港股市场代码是 116
+        secid = f"116.{code}"
+        url = "https://push2.eastmoney.com/api/qt/stock/get"
+        params = {
+            "secid": secid,
+            "fields": "f57,f58,f43,f169,f170,f46,f44,f51,f168,f47,f48,f60,f45,f52,f50",
+            "ut": "fa5fd1943c7b386f172d6893dbfba10b",
+        }
+
+        try:
+            resp = requests.get(url, params=params, timeout=10)
+            data = resp.json()
+
+            if data.get("data") is None:
+                return None
+
+            d = data["data"]
+            return {
+                "code": str(d.get("f57", code)),
+                "name": d.get("f58", ""),
+                "price": float(d.get("f43", 0)) / 100 if d.get("f43") else 0,
+                "open": float(d.get("f46", 0)) / 100 if d.get("f46") else 0,
+                "high": float(d.get("f44", 0)) / 100 if d.get("f44") else 0,
+                "low": float(d.get("f45", 0)) / 100 if d.get("f45") else 0,
+                "volume": float(d.get("f47", 0)),
+                "amount": float(d.get("f48", 0)),
+                "change": float(d.get("f169", 0)) / 100 if d.get("f169") else 0,
+                "change_pct": float(d.get("f170", 0)) / 100 if d.get("f170") else 0,
+                "prev_close": float(d.get("f60", 0)) / 100 if d.get("f60") else 0,
+            }
+
+        except Exception as e:
+            logger.error(f"东方财富港股API获取失败: {e}")
             return None
 
     @retry(max_retries=3, delay=2.0)
